@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Haircut Appointment Scheduler</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; margin:0; padding:0; }
+    body {
+      background: linear-gradient(135deg, #f5f7fa, #c3cfe2);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .container {
+      background: #fff;
+      width: 100%;
+      max-width: 800px;
+      border-radius: 20px;
+      padding: 40px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+      transition: transform 0.3s;
+    }
+
+    .container:hover { transform: translateY(-5px); }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 30px;
+      color: #333;
+      font-size: 2rem;
+    }
+
+    .form {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      color: #555;
+      font-weight: 600;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #ccc;
+      font-size: 1rem;
+      transition: border 0.2s, box-shadow 0.2s;
+    }
+
+    input:focus, select:focus {
+      border-color: #4f46e5;
+      box-shadow: 0 0 8px rgba(79,70,229,0.2);
+      outline: none;
+    }
+
+    .btn {
+      grid-column: span 2;
+      padding: 15px;
+      background: #4f46e5;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.3s;
+      margin-top: 10px;
+    }
+
+    .btn:hover {
+      background: #4338ca;
+    }
+
+    .appointments {
+      margin-top: 40px;
+    }
+
+    .appointments h2 {
+      color: #333;
+      margin-bottom: 15px;
+      font-size: 1.5rem;
+    }
+
+    .empty {
+      color: #999;
+      font-size: 1rem;
+      text-align: center;
+      margin-top: 10px;
+    }
+
+    .appointment {
+      background: #f1f5f9;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-left: 6px solid #4f46e5;
+      transition: transform 0.2s;
+    }
+
+    .appointment:hover { transform: translateX(5px); }
+
+    .appointment strong { color: #1e293b; }
+
+    .appointment span { color: #334155; font-size: 0.95rem; }
+
+    @media (max-width: 600px) {
+      .form { grid-template-columns: 1fr; }
+      .btn { grid-column: span 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>💈Haircut Scheduler💈</h1>
+    <div class="form">
+      <div>
+        <label for="name">Name *</label>
+        <input type="text" id="name" placeholder="John Doe" />
+      </div>
+      <div>
+        <label for="phone">Phone Number *</label>
+        <input type="tel" id="phone" placeholder="09XXXXXXXXX" />
+      </div>
+      <div>
+        <label for="email">Email (optional)</label>
+        <input type="email" id="email" placeholder="you@email.com" />
+      </div>
+      <div>
+        <label for="topic">Topic Interested In</label>
+        <select id="topic">
+          <option value="Phones/Gadgets">Phones/Gadgets</option>
+          <option value="New Movies">New Movies</option>
+          <option value="Video Games">Video Games</option>
+          <option value="Music">Music</option>
+        </select>
+      </div>
+      <div>
+        <label for="date">Date *</label>
+        <input type="date" id="date" />
+      </div>
+      <div>
+        <label for="time">Time *</label>
+        <input type="time" id="time" />
+      </div>
+      <div>
+        <label for="haircut">Haircut Type *</label>
+        <select id="haircut">
+          <option value="">Select haircut</option>
+          <option value="Classic">Classic Cut - ₱150</option>
+          <option value="Fade">Fade - ₱200</option>
+          <option value="Buzz">Buzz Cut - ₱100</option>
+          <option value="Kids">Kids Cut - ₱120</option>
+        </select>
+      </div>
+      <button class="btn" onclick="bookAppointment(this)">Book Appointment</button>
+    </div>
+
+    <div class="appointments">
+      <h2>Scheduled Haircuts</h2>
+      <p id="empty" class="empty">No appointments yet.</p>
+      <div id="list"></div>
+    </div>
+  </div>
+
+  <script>
+const list = document.getElementById("list");
+const emptyText = document.getElementById("empty");
+
+const API_URL = "https://haircuttrialwebsite.onrender.com/api/appointments";
+const MAX_PER_DAY = 5;
+
+function formatDate(dateStr) {
+  return dateStr.split("T")[0];
+}
+
+function formatTime12h(timeStr) {
+  const [hour, minute] = timeStr.split(":").map(Number);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const hour12 = hour % 12 || 12;
+  return `${hour12}:${minute.toString().padStart(2, "0")} ${suffix}`;
+}
+
+async function loadAppointments() {
+  list.innerHTML = `<p style="text-align:center; color:#555;">Loading...</p>`;
+  emptyText.style.display = "none";
+
+  try {
+    const res = await fetch(API_URL);
+    const appointments = await res.json();
+    list.innerHTML = "";
+
+    if (!appointments || appointments.length === 0) {
+      emptyText.style.display = "block";
+      emptyText.innerText = "No appointments yet.";
+      return;
+    } else {
+      emptyText.style.display = "none";
+    }
+
+    const prices = { Classic: 150, Fade: 200, Buzz: 100, Kids: 120 };
+
+    appointments.forEach(a => {
+      const item = document.createElement("div");
+      item.className = "appointment";
+      item.innerHTML = `
+        <strong>${a.name}</strong>
+        <span>📞 ${a.phone}${a.email ? ` | ✉️ ${a.email}` : ""}</span>
+        <span>${a.haircut} Cut — ₱${prices[a.haircut] || 0}</span>
+        <span>${formatDate(a.date)} at ${formatTime12h(a.time)}</span>
+      `;
+      list.appendChild(item);
+    });
+
+  } catch (err) {
+    console.error("Error loading appointments:", err);
+    emptyText.innerText = "Failed to load appointments.";
+    emptyText.style.display = "block";
+  }
+}
+
+// Corrected function
+async function bookAppointment(btn) {
+  const name = document.getElementById("name").value.trim();
+  const phone = document.getElementById("phone").value.trim();
+  const email = document.getElementById("email").value.trim();
+  const date = document.getElementById("date").value;
+  const time = document.getElementById("time").value;
+  const haircut = document.getElementById("haircut").value;
+
+  if (!name || !phone || !date || !time || !haircut) {
+    alert("Please fill in all required fields.");
+    return;
+  }
+
+  btn.disabled = true;
+  const originalText = btn.innerText;
+  btn.innerText = "Booking...";
+
+  try {
+    // Check daily limit
+    const resCheck = await fetch(API_URL);
+    const appointments = await resCheck.json();
+    const count = appointments.filter(a => a.date === date).length;
+
+    if (count >= MAX_PER_DAY) {
+      alert("Sorry, this date is fully booked. Choose another day.");
+      return;
+    }
+
+    // Book appointment
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, phone, email, date, time, haircut })
+    });
+
+    if (!res.ok) throw new Error("Failed to book appointment");
+
+    document.querySelectorAll("input, select").forEach(el => el.value = "");
+    loadAppointments();
+    alert("Appointment booked successfully!");
+
+  } catch (err) {
+    console.error(err);
+    alert("Failed to book appointment. Try again later.");
+  } finally {
+    // ✅ ALWAYS reset button
+    btn.disabled = false;
+    btn.innerText = originalText;
+  }
+}
+
+
+// Load appointments on page load
+window.addEventListener("DOMContentLoaded", loadAppointments);
+</script>
+
+</body>
+</html>

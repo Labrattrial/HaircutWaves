@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin - Haircut Scheduler</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Base */
+  * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; margin:0; padding:0; }
+  body { background: #f7f8fa; color: #333; min-height: 100vh; display: flex; }
+  
+  /* Sidebar */
+  .sidebar {
+    width: 220px;
+    background: #4f46e5;
+    color: white;
+    padding: 25px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .sidebar h2 { font-size: 1.5rem; margin-bottom: 10px; }
+  .sidebar button, .sidebar select, .sidebar input {
+    padding: 10px; border-radius: 8px; border: none; width: 100%; font-size: 0.95rem;
+  }
+  .sidebar input, .sidebar select { border: 1px solid #ddd; color: #333; }
+  .sidebar button { background: #10b981; color: #fff; cursor: pointer; }
+  .sidebar button:hover { background: #059669; }
+
+  /* Main Content */
+  .main { flex: 1; padding: 25px; overflow-x: auto; }
+  h1 { text-align: center; margin-bottom: 30px; color: #4f46e5; }
+
+  /* Dashboard Cards */
+  .dashboard { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 25px; }
+  .card { flex:1; min-width: 180px; background: #fff; padding: 20px; border-radius: 12px;
+          box-shadow: 0 5px 15px rgba(0,0,0,0.05); transition: transform 0.2s, box-shadow 0.2s; display:flex; flex-direction: column; align-items:center; gap:10px; }
+  .card:hover { transform: translateY(-5px); box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+  .card h2 { font-size: 2rem; }
+  .card p { font-size: 0.95rem; color: #555; }
+  .card.green { background: #d1fae5; color: #065f46; }
+  .card.yellow { background: #fef3c7; color: #b45309; }
+  .card.purple { background: #e0e7ff; color: #4338ca; }
+
+  /* Progress Bar for Slots */
+  .progress-bar { background: #e5e7eb; border-radius: 8px; width: 100%; height: 10px; margin-top:5px; overflow:hidden; }
+  .progress-fill { height: 100%; border-radius: 8px; background: #4f46e5; transition: width 0.3s; }
+
+  /* Appointments Table */
+  table { width: 100%; border-collapse: collapse; border-radius: 12px; overflow: hidden; }
+  th, td { padding: 14px 12px; text-align: left; }
+  th { background: #4f46e5; color: #fff; font-weight: 600; }
+  tbody tr:nth-child(even) { background: #f9fafb; }
+  tbody tr:hover { background: #f3f4f6; }
+  td { color: #333; }
+
+  .delete-btn { background: #ef4444; color: #fff; border: none; padding: 6px 14px; border-radius: 8px; cursor: pointer; transition: background 0.2s; }
+  .delete-btn:hover { background: #dc2626; }
+
+  @media (max-width: 900px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; flex-direction: row; overflow-x:auto; padding:15px; gap:10px; }
+    .main { padding:15px; }
+    .dashboard { flex-direction: column; }
+  }
+
+  @media (max-width: 600px) {
+    table, th, td { font-size: 0.85rem; }
+  }
+</style>
+</head>
+<body>
+  <script>
+    const adminPassword = "Chan123";
+    const enteredPassword = prompt("Enter admin password:");
+    if (enteredPassword !== adminPassword) {
+      document.body.innerHTML = "<h2 style='text-align:center; margin-top:50px;'>Access Denied 🚫</h2>";
+      throw new Error("Unauthorized access to admin page");
+    }
+  </script>
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <h2>Filters</h2>
+    <input type="text" id="searchName" placeholder="Search by name...">
+    <input type="date" id="searchDate" onchange="filterAppointments()">
+    <select id="searchHaircut" onchange="filterAppointments()">
+      <option value="">All Haircuts</option>
+      <option value="Classic">Classic</option>
+      <option value="Fade">Fade</option>
+      <option value="Buzz">Buzz</option>
+      <option value="Kids">Kids</option>
+    </select>
+    <button onclick="showAddForm()">+ Add Appointment</button>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main">
+    <h1>Admin Dashboard</h1>
+
+    <!-- Dashboard Cards -->
+    <div class="dashboard">
+      <div class="card purple">
+        <h2 id="todayCount">0</h2>
+        <p>Clients Today</p>
+      </div>
+      <div class="card green">
+        <h2 id="upcomingCount">0</h2>
+        <p>Upcoming Appointments</p>
+      </div>
+      <div class="card yellow">
+        <h3>Available Slots</h3>
+        <div id="availableSlots"></div>
+      </div>
+    </div>
+
+    <!-- Appointments Table -->
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Phone</th>
+          <th>Email</th>
+          <th>Haircut</th>
+          <th>Date & Time</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="appointmentsTable"></tbody>
+    </table>
+  </div>
+
+<script>
+const API_URL = "https://haircuttrialwebsite.onrender.com/api/appointments"; 
+const MAX_PER_DAY = 5;
+
+const table = document.getElementById("appointmentsTable");
+const searchInput = document.getElementById("searchName");
+const dateInput = document.getElementById("searchDate");
+const haircutSelect = document.getElementById("searchHaircut");
+
+let searchTimeout;
+let currentFilter = { name: '', date: '', haircut: '' }; // preserve filters
+
+// ------------------------ Load appointments from API ------------------------
+async function loadAppointments() {
+  showLoading();
+  try {
+    const res = await fetch(API_URL);
+    let appointments = await res.json();
+    appointments = Array.isArray(appointments) ? appointments : [];
+    renderAppointments(appointments);
+  } catch (err) {
+    console.error("Failed to load appointments:", err);
+    table.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#555;">Failed to load appointments.</td></tr>`;
+    updateDashboard([]);
+  }
+}
+
+function formatDate(dateStr) {
+  // Handles both "2026-01-20" and "2026-01-20T00:00:00.000Z"
+  return dateStr.slice(0, 10);
+}
+
+function formatTime12h(timeStr) {
+  if (!timeStr) return "";
+  const [hour, minute] = timeStr.split(":").map(Number);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const hour12 = hour % 12 || 12;
+  return `${hour12}:${minute.toString().padStart(2, "0")} ${suffix}`;
+}
+
+
+// ------------------------ Render appointments ------------------------
+function renderAppointments(list) {
+  list = Array.isArray(list) ? list : [];
+  table.innerHTML = "";
+
+  if (list.length === 0) {
+    table.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#555;">No appointments found.</td></tr>`;
+    updateDashboard(list);
+    return;
+  }
+
+  const today = new Date().toISOString().split("T")[0];
+
+  list.forEach(appt => {
+    const row = document.createElement("tr");
+    if (appt.date === today) row.style.background = "#fef3c7"; // highlight today
+
+    // Display time nicely
+  const displayDate = formatDate(appt.date);
+  const displayTime = formatTime12h(appt.time);
+
+    row.innerHTML = `
+      <td>${appt.name}</td>
+      <td>${appt.phone}</td>
+      <td>${appt.email || "-"}</td>
+      <td>${appt.haircut}</td>
+      <td>${displayDate} at ${displayTime}</td>
+      <td><button class="delete-btn" onclick="deleteAppointment(${appt.id})">Delete</button></td>
+    `;
+    table.appendChild(row);
+  });
+
+  updateDashboard(list);
+}
+
+// ------------------------ Delete appointment ------------------------
+async function deleteAppointment(id) {
+  if (!confirm("Are you sure you want to delete this appointment?")) return;
+
+  try {
+    const res = await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Failed to delete appointment");
+    filterAppointments(); // reload current filters
+  } catch (err) {
+    console.error(err);
+    alert("Error deleting appointment.");
+  }
+}
+
+// ------------------------ Filter appointments ------------------------
+function filterAppointments() {
+  currentFilter.name = searchInput.value.toLowerCase();
+  currentFilter.date = dateInput.value;
+  currentFilter.haircut = haircutSelect.value;
+
+  showLoading();
+
+  fetch(API_URL)
+    .then(res => res.json())
+    .then(list => {
+      list = Array.isArray(list) ? list : [];
+      const filtered = list.filter(a => {
+        return (!currentFilter.name || a.name.toLowerCase().includes(currentFilter.name)) &&
+               (!currentFilter.date || a.date === currentFilter.date) &&
+               (!currentFilter.haircut || a.haircut === currentFilter.haircut);
+      });
+      renderAppointments(filtered);
+    })
+    .catch(err => {
+      console.error("Error filtering appointments:", err);
+      table.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#555;">Failed to load appointments.</td></tr>`;
+      updateDashboard([]);
+    });
+}
+
+// ------------------------ Dashboard ------------------------
+function updateDashboard(list) {
+  list = Array.isArray(list) ? list : [];
+
+  const today = new Date().toISOString().split("T")[0];
+  const todayCount = list.filter(a => a.date === today).length;
+  const upcomingCount = list.filter(a => a.date >= today).length;
+
+  document.getElementById("todayCount").innerText = todayCount;
+  document.getElementById("upcomingCount").innerText = upcomingCount;
+
+  // Update slots
+  const slotsContainer = document.getElementById("availableSlots");
+  const slots = {};
+  list.forEach(a => slots[a.date] = (slots[a.date] || 0) + 1);
+
+  const next7Days = Array.from({length: 7}, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    return d.toISOString().split("T")[0];
+  });
+
+  slotsContainer.innerHTML = '';
+  next7Days.forEach(date => {
+    const taken = slots[date] || 0;
+    const remaining = MAX_PER_DAY - taken;
+    const fillPercent = (taken / MAX_PER_DAY) * 100;
+    const bar = `
+      <p>${date} - ${remaining} slots left</p>
+      <div class="progress-bar"><div class="progress-fill" style="width:${fillPercent}%;"></div></div>
+    `;
+    slotsContainer.innerHTML += bar;
+  });
+}
+
+// ------------------------ Loading state ------------------------
+function showLoading() {
+  table.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#555;">Loading...</td></tr>`;
+}
+
+// ------------------------ Debounce search ------------------------
+searchInput.addEventListener("input", () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(filterAppointments, 300);
+});
+
+dateInput.addEventListener("change", () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(filterAppointments, 300);
+});
+
+haircutSelect.addEventListener("change", () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(filterAppointments, 300);
+});
+
+// ------------------------ Initial load ------------------------
+window.addEventListener("DOMContentLoaded", loadAppointments);
+</script>
+
+</body>
+</html>
